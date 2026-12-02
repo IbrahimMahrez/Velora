@@ -23,7 +23,7 @@ if (emailProvider === "smtp") {
         process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== "false",
     },
     auth: {
-      user: process.env.USER_EMAIL,
+      user: process.env.SMTP_USER || process.env.USER_EMAIL,
       pass: process.env.USER_APP,
     },
   });
