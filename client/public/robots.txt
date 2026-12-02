@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://velora-24z.pages.dev/sitemap.xml
