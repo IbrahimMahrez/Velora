@@ -70,6 +70,22 @@ const sendEmail = async (to, subject, html) => {
     return response.json();
   }
 
+  if (emailProvider === "appsscript") {
+    if (!process.env.APPS_SCRIPT_URL || !process.env.APPS_SCRIPT_KEY) {
+      throw new Error("APPS_SCRIPT_URL and APPS_SCRIPT_KEY are required.");
+    }
+    const response = await fetch(process.env.APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ key: process.env.APPS_SCRIPT_KEY, to, subject, html }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!(await response.text()).includes("ok")) {
+      throw new Error("Apps Script rejected the email.");
+    }
+    return { ok: true };
+  }
+
   if (emailProvider !== "smtp") {
     throw new Error(`Unsupported EMAIL_PROVIDER: ${emailProvider}`);
   }
