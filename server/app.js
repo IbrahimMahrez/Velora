@@ -103,6 +103,14 @@ app.use(cors(corsOptions));
 // Explicitly handle preflight requests
 app.options(/.*/, cors(corsOptions));
 
+app.get("/health", (_req, res) => {
+  const databaseReady = mongoose.connection.readyState === 1;
+
+  res
+    .status(databaseReady ? 200 : 503)
+    .json({ status: databaseReady ? "ok" : "unavailable" });
+});
+
 // ======================================================
 // SECURITY
 // ======================================================
@@ -131,7 +139,7 @@ app.use(
 
 app.use(
   "/uploads",
-  express.static(path.join(__dirname, "uploads"))
+  express.static(process.env.UPLOADS_DIR || path.join(__dirname, "uploads"))
 );
 
 // ======================================================

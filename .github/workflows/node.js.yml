@@ -13,11 +13,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.23.5
           cache: npm
           cache-dependency-path: client/package-lock.json
       - run: npm ci --prefix client
       - run: npm run build --prefix client
+        env:
+          VITE_API_URL: https://api.example.invalid
 
   install-server:
     runs-on: ubuntu-latest
@@ -25,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.23.5
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci --prefix server
