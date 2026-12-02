@@ -11,7 +11,7 @@ import { isQueueable, enqueue } from "../utils/offlineQueue";
 // ======================================================
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:7000";
+  import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 export const SERVER_URL = API_BASE_URL;
 

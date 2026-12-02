@@ -1073,6 +1073,70 @@ const categorizeExpense = async (req, res) => {
 // -> { success, receipt: { title, amount, date, category } }
 // ======================================================
 
+// Shared: read a receipt image with Gemini and return the parsed fields
+const extractReceiptData = async (mimeType, base64) => {
+    const response = await generateAIResponse({
+        contents: [
+            {
+                inlineData: {
+                    mimeType,
+                    data: base64,
+                },
+            },
+            {
+                text:
+                    `Read this receipt/invoice photo and reply with ONLY a JSON object ` +
+                    `(no markdown, no extra text) with these keys: ` +
+                    `"title" (merchant or bill name, short), ` +
+                    `"amount" (total number only, no currency), ` +
+                    `"date" (YYYY-MM-DD or null if not visible), ` +
+                    `"category" (exactly one of: Food, Transport, Shopping, Entertainment, Health, Education, Other). ` +
+                    `Example: {"title":"Carrefour","amount":842.5,"date":"2026-09-01","category":"Shopping"}`,
+            },
+        ],
+        config: {
+            responseMimeType: "application/json",
+        },
+    });
+
+    let parsed = null;
+    try {
+        const raw = String(response?.text || "")
+            .trim()
+            .replace(/^```json\s*/i, "")
+            .replace(/^```\s*/i, "")
+            .replace(/\s*```$/i, "");
+        parsed = JSON.parse(raw);
+    } catch {
+        parsed = null;
+    }
+
+    if (!parsed || typeof parsed !== "object") {
+        return null;
+    }
+
+    const amount = Number(parsed.amount);
+    let date = null;
+    if (parsed.date) {
+        const d = new Date(parsed.date);
+        if (!Number.isNaN(d.getTime())) {
+            date = d.toISOString().split("T")[0];
+        }
+    }
+    const cat = String(parsed.category || "").trim();
+    const category =
+        EXPENSE_CATEGORIES.find(
+            (c) => c.toLowerCase() === cat.toLowerCase()
+        ) || "Other";
+
+    return {
+        title: String(parsed.title || "").slice(0, 80),
+        amount: Number.isFinite(amount) ? amount : null,
+        date,
+        category,
+    };
+};
+
 const scanReceipt = async (req, res) => {
     try {
         if (!req.file || !req.file.buffer) {
@@ -1085,43 +1149,9 @@ const scanReceipt = async (req, res) => {
         const mimeType = req.file.mimetype || "image/jpeg";
         const base64 = req.file.buffer.toString("base64");
 
-        const response = await generateAIResponse({
-            contents: [
-                {
-                    inlineData: {
-                        mimeType,
-                        data: base64,
-                    },
-                },
-                {
-                    text:
-                        `Read this receipt/invoice photo and reply with ONLY a JSON object ` +
-                        `(no markdown, no extra text) with these keys: ` +
-                        `"title" (merchant or bill name, short), ` +
-                        `"amount" (total number only, no currency), ` +
-                        `"date" (YYYY-MM-DD or null if not visible), ` +
-                        `"category" (exactly one of: Food, Transport, Shopping, Entertainment, Health, Education, Other). ` +
-                        `Example: {"title":"Carrefour","amount":842.5,"date":"2026-09-01","category":"Shopping"}`,
-                },
-            ],
-            config: {
-                responseMimeType: "application/json",
-            },
-        });
+        const receipt = await extractReceiptData(mimeType, base64);
 
-        let parsed = null;
-        try {
-            const raw = String(response?.text || "")
-                .trim()
-                .replace(/^```json\s*/i, "")
-                .replace(/^```\s*/i, "")
-                .replace(/\s*```$/i, "");
-            parsed = JSON.parse(raw);
-        } catch {
-            parsed = null;
-        }
-
-        if (!parsed || typeof parsed !== "object") {
+        if (!receipt) {
             return res.status(503).json({
                 success: false,
                 message:
@@ -1129,32 +1159,59 @@ const scanReceipt = async (req, res) => {
             });
         }
 
-        const amount = Number(parsed.amount);
-        let date = null;
-        if (parsed.date) {
-            const d = new Date(parsed.date);
-            if (!Number.isNaN(d.getTime())) {
-                date = d.toISOString().split("T")[0];
-            }
-        }
-        const cat = String(parsed.category || "").trim();
-        const category =
-            EXPENSE_CATEGORIES.find(
-                (c) => c.toLowerCase() === cat.toLowerCase()
-            ) || "Other";
-
         return res.status(200).json({
             success: true,
-            receipt: {
-                title: String(parsed.title || "").slice(0, 80),
-                amount: Number.isFinite(amount) ? amount : null,
-                date,
-                category,
-            },
+            receipt,
         });
     } catch (error) {
         console.error(
             "AI scan receipt failed:",
+            error?.message || error
+        );
+        return res.status(503).json({
+            success: false,
+            message:
+                "Could not read the receipt. Please fill the form manually.",
+        });
+    }
+};
+
+// JSON base64 variant — avoids multipart/boundary issues on mobile clients
+const scanReceiptBase64 = async (req, res) => {
+    try {
+        const { image } = req.body || {};
+        if (!image || typeof image !== "string") {
+            return res.status(400).json({
+                success: false,
+                message: "Receipt image is required.",
+            });
+        }
+        // Expected format: data:<mime>;base64,<payload> or raw base64
+        let mimeType = "image/jpeg";
+        let base64 = image;
+        const match = image.match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+            mimeType = match[1];
+            base64 = match[2];
+        }
+
+        const receipt = await extractReceiptData(mimeType, base64);
+
+        if (!receipt) {
+            return res.status(503).json({
+                success: false,
+                message:
+                    "Could not read the receipt. Please fill the form manually.",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            receipt,
+        });
+    } catch (error) {
+        console.error(
+            "AI scan receipt (base64) failed:",
             error?.message || error
         );
         return res.status(503).json({
@@ -1175,4 +1232,5 @@ module.exports = {
     getAIInsights,
     categorizeExpense,
     scanReceipt,
+    scanReceiptBase64,
 };

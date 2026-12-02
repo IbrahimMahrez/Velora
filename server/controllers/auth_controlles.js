@@ -9,14 +9,13 @@ const VerificationCode = require("../models/VerificationCode");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const generateToken = require("../utils/generatetoken");
-const nodemailer = require("nodemailer");
 const sendEmail = require("../services/emailService");
 
 // ======================================================
 // EMAIL VERIFICATION HELPERS
 // ======================================================
 
-const createAndSendVerificationCode = async (user) => {
+const createAndSendVerificationCode = async (user, { background = false } = {}) => {
   await VerificationCode.deleteMany({ user: user._id });
 
   const code = String(Math.floor(100000 + Math.random() * 900000));
@@ -41,7 +40,13 @@ const createAndSendVerificationCode = async (user) => {
     </div>
   `;
 
-  await sendEmail(user.email, "Velora verification code", html);
+  if (background) {
+    sendEmail(user.email, "Velora verification code", html).catch((err) => {
+      console.error("Verification email failed:", err.message);
+    });
+  } else {
+    await sendEmail(user.email, "Velora verification code", html);
+  }
 
   return code;
 };
@@ -88,12 +93,9 @@ const registerUser = asyncHandler(async (req, res) => {
 
   const token = generateToken(user);
 
-  // Best-effort verification email — never fail registration
-  try {
-    await createAndSendVerificationCode(user);
-  } catch (err) {
-    console.error("Verification email failed:", err.message);
-  }
+  // Save the verification code before responding, then send the email in the
+  // background so SMTP latency does not hold the registration request open.
+  await createAndSendVerificationCode(user, { background: true });
 
   res.status(200).json({
     success: true,
@@ -267,8 +269,14 @@ const sendForgetpassLink = asyncHandler(async (req, res) => {
   // RESET LINK
   // ====================================================
 
-  const frontendURL =
-    process.env.FRONTEND_URL || "http://localhost:5173";
+  const frontendURL = (
+    process.env.RESET_PASSWORD_URL ||
+    process.env.FRONTEND_URL ||
+    "http://localhost:5173"
+  )
+    .split(",")[0]
+    .trim()
+    .replace(/\/+$/, "");
 
   const link = `${frontendURL}/reset-password/${user._id}/${token}`;
 
@@ -276,26 +284,11 @@ const sendForgetpassLink = asyncHandler(async (req, res) => {
   // MAIL TRANSPORTER
   // ====================================================
 
-  const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.USER_EMAIL,
-      pass: process.env.USER_APP,
-    },
-    tls: {
-      rejectUnauthorized: false,
-    },
-  });
-
   // ====================================================
   // EMAIL
   // ====================================================
 
-  const mailOptions = {
-    from: process.env.USER_EMAIL,
-    to: user.email,
-    subject: "Reset Your Velora Password",
-    html: `
+  const emailHtml = `
       <div
         style="
           margin: 0;
@@ -402,13 +395,10 @@ const sendForgetpassLink = asyncHandler(async (req, res) => {
           </div>
         </div>
       </div>
-    `,
-  };
+    `;
 
   try {
-    const info = await transporter.sendMail(mailOptions);
-
-    console.log("Password reset email sent:", info.messageId);
+    await sendEmail(user.email, "Reset Your Velora Password", emailHtml);
 
     return res.status(200).json({
       success: true,

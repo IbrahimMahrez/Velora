@@ -4,7 +4,8 @@ const {
     chatWithAI,
     getAIInsights,
     categorizeExpense,
-    scanReceipt
+    scanReceipt,
+    scanReceiptBase64
 } = require("../controllers/aiController");
 
 const {
@@ -41,6 +42,14 @@ router.post(
     categorizeExpense
 );
 
+
+// RECEIPT SCANNING (base64 JSON variant — used by the mobile app)
+router.post(
+    "/scan-receipt-json",
+    express.json({ limit: "8mb" }),
+    verifytoken,
+    scanReceiptBase64
+);
 
 // RECEIPT SCANNING (multipart image, never stored)
 

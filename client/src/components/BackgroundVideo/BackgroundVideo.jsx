@@ -1,75 +1,73 @@
 import { useEffect, useRef } from "react";
 import Hls from "hls.js";
 
-const VIDEO_URL =
+const HLS_URL =
   "https://stream.mux.com/kimF2ha9zLrX64H00UgLGPflCzNtl1T0215MlAmeOztv8.m3u8";
+const MP4_FALLBACK_URL =
+  "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260806_133255_956f653f-5d80-4b06-abd5-0f46c98b60fa.mp4";
 
 function BackgroundVideo() {
   const videoRef = useRef(null);
 
   useEffect(() => {
     const video = videoRef.current;
-
-    if (!video) return;
+    if (!video) return undefined;
 
     let hls;
+    let usingFallback = false;
 
-    video.addEventListener("loadedmetadata", () => {
-      console.log("✅ Video metadata loaded");
-      video.play().catch((err) => {
-        console.error("❌ Autoplay error:", err);
+    const playVideo = () => {
+      video.play().catch(() => {
+        // Autoplay can be blocked by browser settings; native controls are
+        // intentionally hidden for this decorative background.
       });
-    });
+    };
 
-    video.addEventListener("error", (event) => {
-      console.error("❌ Video error:", event);
-    });
+    const useFallback = () => {
+      if (usingFallback) return;
+      usingFallback = true;
+      hls?.destroy();
+      hls = undefined;
+      video.src = MP4_FALLBACK_URL;
+      video.load();
+    };
+
+    video.addEventListener("canplay", playVideo);
+    video.addEventListener("error", useFallback);
 
     if (Hls.isSupported()) {
-      console.log("✅ HLS.js supported");
-
-      hls = new Hls();
-
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        console.log("✅ HLS manifest loaded");
-
-        video
-          .play()
-          .then(() => console.log("▶️ Video playing"))
-          .catch((err) => console.error("❌ Play error:", err));
+      hls = new Hls({ enableWorker: true });
+      hls.on(Hls.Events.MANIFEST_PARSED, playVideo);
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) useFallback();
       });
-
-      hls.on(Hls.Events.ERROR, (event, data) => {
-        console.error("❌ HLS error:", data);
-      });
-
-      hls.loadSource(VIDEO_URL);
+      hls.loadSource(HLS_URL);
       hls.attachMedia(video);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      console.log("✅ Native HLS supported");
-
-      video.src = VIDEO_URL;
+      video.src = HLS_URL;
     } else {
-      console.error("❌ HLS is not supported");
+      useFallback();
     }
 
     return () => {
-      if (hls) {
-        hls.destroy();
-      }
+      video.removeEventListener("canplay", playVideo);
+      video.removeEventListener("error", useFallback);
+      hls?.destroy();
     };
   }, []);
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">
       <video
-  ref={videoRef}
-  autoPlay
-  muted
-  loop
-  playsInline
-  className="w-full h-full object-cover"
-/>
+        ref={videoRef}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+        className="w-full h-full object-cover"
+      />
     </div>
   );
 }
