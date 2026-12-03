@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { clearSession } from "../../utils/session";
 import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -33,6 +34,7 @@ function AdminBroadcast() {
   const navigateTo = (path) => navigate(path);
 
   const handleLogout = () => {
+    clearSession();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     window.location.href = "/login";

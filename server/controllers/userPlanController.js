@@ -2,7 +2,6 @@ const asyncHandler = require("express-async-handler");
 
 const UserPlan = require("../models/UserPlan");
 const Plan = require("../models/Plan");
-const User = require("../models/User");
 
 
 
@@ -21,6 +20,20 @@ const subscribe = asyncHandler(async (req,res)=>{
     if(!plan){
         return res.status(404).json({
             message:"Plan not found"
+        });
+    }
+
+
+
+    // Paid plans are activated only by the verified Paymob webhook
+    // (POST /payments/webhook). This endpoint is for free plans only.
+    if (
+        !plan.isActive ||
+        Number(plan.monthlyPrice) > 0 ||
+        Number(plan.yearlyPrice) > 0
+    ){
+        return res.status(402).json({
+            message:"This plan requires payment"
         });
     }
 
@@ -66,13 +79,6 @@ const subscribe = asyncHandler(async (req,res)=>{
 
     });
 
-
-
-
-    await User.findByIdAndUpdate(
-        userId,
-        
-    );
 
 
 

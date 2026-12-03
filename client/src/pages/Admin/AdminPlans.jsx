@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clearSession } from "../../utils/session";
 import {
   LayoutDashboard,
   Users,
@@ -94,6 +95,7 @@ const AdminPlans = () => {
   };
 
   const handleLogout = () => {
+    clearSession();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     window.location.href = "/login";

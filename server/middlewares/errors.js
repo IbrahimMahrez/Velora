@@ -1,13 +1,7 @@
 const multer = require("multer");
 
 const notFound = (req, res, next) => {
-    const error = new Error(
-        `Not Found - ${req.method} ${req.url}`
-    );
-
-    res.status(404);
-
-    next(error);
+    res.status(404).json({ success: false, message: "Not found" });
 };
 
 const errorHandler = (err, req, res, next) => {
@@ -44,14 +38,24 @@ const errorHandler = (err, req, res, next) => {
         });
     }
 
-    const statusCode = err.statusCode || 500;
+    if (err?.name === "CastError") {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid identifier",
+        });
+    }
 
-    res.status(statusCode).json({
-        error: {
-            message: err.message || 'Internal Server Error',
-            status: statusCode
-        }
-    });
+    if (err?.name === "ValidationError") {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid request data",
+        });
+    }
+
+    const statusCode = Number(err.statusCode || err.status) || 500;
+
+    const message = statusCode < 500 ? err.message : "Internal server error";
+    res.status(statusCode).json({ success: false, message, error: { message, status: statusCode } });
 };
 
 module.exports = {

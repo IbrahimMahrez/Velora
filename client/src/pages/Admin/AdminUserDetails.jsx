@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clearSession } from "../../utils/session";
 import api from "../../services/api";
 import {
   Users,
@@ -98,6 +99,7 @@ const AdminUserDetails = () => {
   };
 
   const handleLogout = () => {
+    clearSession();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     window.location.href = "/login";

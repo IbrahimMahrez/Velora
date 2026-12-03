@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clearSession } from "../../utils/session";
 import {
   CreditCard,
   RefreshCw,
@@ -108,6 +109,7 @@ const AdminPayments = () => {
   };
 
   const handleLogout = () => {
+    clearSession();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
 

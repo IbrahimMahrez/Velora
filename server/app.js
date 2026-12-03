@@ -8,6 +8,27 @@ const helmet = require("helmet");
 const cors = require("cors");
 const path = require("path");
 const rateLimit = require("express-rate-limit");
+const { verifytoken } = require("./middlewares/verifyToken");
+const requireVerified = require("./middlewares/requireVerified");
+const verified = [verifytoken, requireVerified];
+
+const makeLimiter = (windowMs, max) =>
+  rateLimit({
+    windowMs,
+    max,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: "Too many attempts, please try again later.",
+    },
+  });
+
+const registerLimiter = makeLimiter(60 * 60 * 1000, 10);
+const verifyEmailLimiter = makeLimiter(15 * 60 * 1000, 10);
+const resetLimiter = makeLimiter(15 * 60 * 1000, 10);
+const aiLimiter = makeLimiter(60 * 1000, 20);
+const uploadLimiter = makeLimiter(60 * 1000, 30);
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -46,6 +67,17 @@ dotenv.config();
 // ======================================================
 
 const app = express();
+
+// Render sits behind exactly one proxy: use the real client IP for rate limits.
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+// Helmet first so /health, CORS preflights and errors also get the headers.
+app.use(
+  helmet({
+    crossOriginResourcePolicy: false,
+  })
+);
 
 // ======================================================
 // CORS
@@ -112,16 +144,6 @@ app.get("/health", (_req, res) => {
 });
 
 // ======================================================
-// SECURITY
-// ======================================================
-
-app.use(
-  helmet({
-    crossOriginResourcePolicy: false,
-  })
-);
-
-// ======================================================
 // BODY PARSERS
 // ======================================================
 
@@ -137,10 +159,50 @@ app.use(
 // STATIC FILES
 // ======================================================
 
-app.use(
-  "/uploads",
-  express.static(process.env.UPLOADS_DIR || path.join(__dirname, "uploads"))
-);
+// Uploaded images are private. Verify the caller owns the avatar or bill
+// before sending bytes; never expose the upload directory as a static mount.
+app.get("/files/:filename", verifytoken, async (req, res, next) => {
+  try {
+    const filename = path.basename(req.params.filename || "");
+    if (!/^[a-f0-9]{32}\.(jpg|jpeg|png|webp|gif|heic|heif)$/i.test(filename)) {
+      return res.status(404).json({ message: "File not found" });
+    }
+
+    const storedPaths = [`/uploads/${filename}`, `/files/${filename}`];
+    const User = require("./models/User");
+    const Bill = require("./models/Bills");
+    const isAdmin = req.user.isAdmin === true;
+    const [userOwnsAvatar, billExists] = await Promise.all([
+      User.exists({ ...(isAdmin ? {} : { _id: req.user._id }), avatar: { $in: storedPaths } }),
+      Bill.exists({ ...(isAdmin ? {} : { user: req.user._id }), billImage: { $in: storedPaths } }),
+    ]);
+
+    if (!userOwnsAvatar && !billExists) {
+      return res.status(404).json({ message: "File not found" });
+    }
+
+    const uploadRoot = path.resolve(process.env.UPLOADS_DIR || path.join(__dirname, "uploads"));
+    const filePath = path.resolve(uploadRoot, filename);
+    if (!filePath.startsWith(`${uploadRoot}${path.sep}`)) {
+      return res.status(404).json({ message: "File not found" });
+    }
+
+    res.set({
+      "Content-Disposition": "inline",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    return res.sendFile(filePath, (error) => {
+      if (!error || res.headersSent) return;
+      if (error.code === "ENOENT") {
+        return res.status(404).json({ message: "File not found" });
+      }
+      return next(error);
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // ======================================================
 // VIEW ENGINE
@@ -187,9 +249,7 @@ connectDB()
       "Could not connect to MongoDB. Server not started."
     );
 
-    console.error(
-      `Reason: ${err.message}`
-    );
+    console.error(`Reason type: ${err.name || "unknown error"}`);
 
     console.error(
       "If you use MongoDB Atlas, whitelist your server IP in Atlas > Network Access."
@@ -218,6 +278,10 @@ app.use(
   authLimiter
 );
 
+app.use("/auth/register", registerLimiter);
+app.use("/auth/verify-email", verifyEmailLimiter);
+app.use("/auth/reset-password", resetLimiter);
+
 app.use(
   "/auth",
   require("./routes/auth")
@@ -229,6 +293,7 @@ app.use(
 
 app.use(
   "/subscription",
+  ...verified,
   require("./routes/subscriptions")
 );
 
@@ -238,6 +303,8 @@ app.use(
 
 app.use(
   "/bills",
+  uploadLimiter,
+  ...verified,
   require("./routes/bills")
 );
 
@@ -255,6 +322,7 @@ app.use(
 
 app.use(
   "/expenses",
+  ...verified,
   expensesRoutes
 );
 
@@ -264,6 +332,7 @@ app.use(
 
 app.use(
   "/budgets",
+  ...verified,
   require("./routes/budget")
 );
 
@@ -273,6 +342,7 @@ app.use(
 
 app.use(
   "/family",
+  ...verified,
   require("./routes/family")
 );
 
@@ -282,6 +352,7 @@ app.use(
 
 app.use(
   "/installments",
+  ...verified,
   require("./routes/installments")
 );
 
@@ -291,6 +362,7 @@ app.use(
 
 app.use(
   "/goal",
+  ...verified,
   require("./routes/goal")
 );
 
@@ -300,6 +372,7 @@ app.use(
 
 app.use(
   "/dashboard",
+  ...verified,
   require("./routes/dashboard")
 );
 
@@ -318,6 +391,7 @@ app.use(
 
 app.use(
   "/user-plan",
+  ...verified,
   userPlanRoutes
 );
 
@@ -328,7 +402,13 @@ app.use(
 const userRoutes = require("./routes/userRoutes");
 
 app.use(
+  "/users/profile/avatar",
+  uploadLimiter
+);
+
+app.use(
   "/users",
+  ...verified,
   userRoutes
 );
 
@@ -338,8 +418,16 @@ app.use(
 
 const paymentRoutes = require("./routes/payment");
 
+// Paymob server-to-server callback: authenticated by HMAC, not a JWT,
+// so it must be mounted before the verified-user gate below.
+app.post(
+  "/payments/webhook",
+  require("./controllers/paymentController").paymobWebhook
+);
+
 app.use(
   "/payments",
+  ...verified,
   paymentRoutes
 );
 
@@ -351,6 +439,8 @@ const aiRoutes = require("./routes/aiRoutes");
 
 app.use(
   "/ai",
+  aiLimiter,
+  ...verified,
   aiRoutes
 );
 
@@ -362,6 +452,7 @@ const notificationRoutes = require("./routes/notification");
 
 app.use(
   "/notifications",
+  ...verified,
   notificationRoutes
 );
 
@@ -375,6 +466,7 @@ const notificationSettingsRoutes = require(
 
 app.use(
   "/notification-settings",
+  ...verified,
   notificationSettingsRoutes
 );
 
@@ -386,6 +478,7 @@ const pushRoutes = require("./routes/push");
 
 app.use(
   "/push",
+  ...verified,
   pushRoutes
 );
 
@@ -397,6 +490,7 @@ const backupRoutes = require("./routes/backup");
 
 app.use(
   "/backup",
+  ...verified,
   backupRoutes
 );
 
@@ -410,6 +504,7 @@ const settingsRoutes = require(
 
 app.use(
   "/settings",
+  ...verified,
   settingsRoutes
 );
 
@@ -419,6 +514,7 @@ app.use(
 
 app.use(
   "/admin",
+  ...verified,
   adminRoutes
 );
 

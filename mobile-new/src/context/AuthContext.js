@@ -33,8 +33,14 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
-    await SecureStore.deleteItemAsync("velora_token");
-    setUser(null);
+    try {
+      await api.post("/auth/logout");
+    } catch {
+      // Clear the local session even while offline.
+    } finally {
+      await SecureStore.deleteItemAsync("velora_token");
+      setUser(null);
+    }
   };
 
   return (

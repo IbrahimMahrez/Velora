@@ -42,6 +42,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useCurrency } from "../../hooks/useCurrency";
 import LanguageToggle from "../../components/LanguageToggle/LanguageToggle";
 import OnboardingWizard from "../../components/Onboarding/OnboardingWizard";
+import PrivateImage from "../../components/PrivateImage";
 import {
   pushSupport,
   ensurePushSubscribed,
@@ -187,11 +188,6 @@ function Dashboard() {
           },
         });
 
-        console.log(
-          "DASHBOARD RESPONSE:",
-          response.data
-        );
-
         setDashboard(response.data);
 
         // First-run onboarding: brand-new accounts with no
@@ -216,16 +212,6 @@ function Dashboard() {
           // never block the dashboard
         }
       } catch (err) {
-        console.log(
-          "DASHBOARD STATUS:",
-          err.response?.status
-        );
-
-        console.log(
-          "DASHBOARD DATA:",
-          err.response?.data
-        );
-
         setError(
           err.response?.data?.message ||
             err.response?.data?.error?.message ||
@@ -277,11 +263,6 @@ function Dashboard() {
 
       const response = await api.get(
         NOTIFICATIONS_API_URL
-      );
-
-      console.log(
-        "NOTIFICATIONS RESPONSE:",
-        response.data
       );
 
       setNotifications(
@@ -1242,14 +1223,10 @@ function Dashboard() {
 
                 {getUserAvatar() ? (
 
-                  <img
-                    src={getUserAvatar()}
+                  <PrivateImage
+                    path={getUserAvatar()}
                     alt={getUserName()}
                     className="dashboard-avatar-image"
-                    onError={(e) => {
-                      e.currentTarget.style.display =
-                        "none";
-                    }}
                   />
 
                 ) : (

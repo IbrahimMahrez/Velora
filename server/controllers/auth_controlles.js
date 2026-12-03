@@ -8,6 +8,7 @@ const User = require("../models/User");
 const VerificationCode = require("../models/VerificationCode");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const generateToken = require("../utils/generatetoken");
 const sendEmail = require("../services/emailService");
 
@@ -18,7 +19,7 @@ const sendEmail = require("../services/emailService");
 const createAndSendVerificationCode = async (user, { background = false } = {}) => {
   await VerificationCode.deleteMany({ user: user._id });
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const code = String(crypto.randomInt(100000, 1000000));
 
   await VerificationCode.create({
     user: user._id,
@@ -42,7 +43,7 @@ const createAndSendVerificationCode = async (user, { background = false } = {}) 
 
   if (background) {
     sendEmail(user.email, "Velora verification code", html).catch((err) => {
-      console.error("Verification email failed:", err.message);
+      console.error("Verification email delivery failed.");
     });
   } else {
     await sendEmail(user.email, "Velora verification code", html);
@@ -69,12 +70,11 @@ const registerUser = asyncHandler(async (req, res) => {
     email: req.body.email,
   });
 
-  if (user) {
-    return res.status(400).json({
-      success: false,
-      message: "User already exists",
-    });
-  }
+  const registrationAccepted = {
+    success: true,
+    message: "If this address can be registered, follow the verification instructions sent by email.",
+  };
+  if (user) return res.status(202).json(registrationAccepted);
 
   const salt = await bcrypt.genSalt(10);
 
@@ -91,25 +91,11 @@ const registerUser = asyncHandler(async (req, res) => {
 
   await user.save();
 
-  const token = generateToken(user);
-
   // Save the verification code before responding, then send the email in the
   // background so SMTP latency does not hold the registration request open.
   await createAndSendVerificationCode(user, { background: true });
 
-  res.status(200).json({
-    success: true,
-    message: "User registered successfully",
-    token,
-    requiresVerification: true,
-    user: {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      isVerified: false,
-      createdAt: user.createdAt,
-    },
-  });
+  res.status(202).json(registrationAccepted);
 });
 
 // ======================================================
@@ -128,7 +114,7 @@ const loginUser = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({
     email: req.body.email,
-  });
+  }).select("+tokenVersion");
 
   if (!user) {
     return res.status(400).json({
@@ -203,6 +189,7 @@ const loginUser = asyncHandler(async (req, res) => {
 // ======================================================
 
 const logoutUser = asyncHandler(async (req, res) => {
+  await User.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 } });
   res.status(200).json({
     success: true,
     message: "User logged out successfully",
@@ -397,25 +384,14 @@ const sendForgetpassLink = asyncHandler(async (req, res) => {
       </div>
     `;
 
-  try {
-    await sendEmail(user.email, "Reset Your Velora Password", emailHtml);
+  sendEmail(user.email, "Reset Your Velora Password", emailHtml).catch(() => {
+    console.error("Password reset email delivery failed.");
+  });
 
-    return res.status(200).json({
-      success: true,
-      message:
-        "If an account exists with this email, a password reset link has been sent.",
-    });
-  } catch (err) {
-    console.error(
-      "Password reset email error:",
-      err.message
-    );
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to send password reset email",
-    });
-  }
+  return res.status(200).json({
+    success: true,
+    message: "If an account exists with this email, a password reset link has been sent.",
+  });
 });
 
 // ======================================================
@@ -449,7 +425,7 @@ const resetPassword = asyncHandler(async (req, res) => {
   // FIND USER
   // ====================================================
 
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).select("+tokenVersion");
 
   if (!user) {
     return res.status(400).json({
@@ -487,6 +463,7 @@ const resetPassword = asyncHandler(async (req, res) => {
     );
 
     user.password = hashedPassword;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
 
     await user.save();
 
@@ -567,7 +544,7 @@ const sendVerification = asyncHandler(async (req, res) => {
   try {
     await createAndSendVerificationCode(user);
   } catch (err) {
-    console.error("Verification email failed:", err.message);
+    console.error("Verification email delivery failed.");
     return res.status(500).json({
       success: false,
       message: "Failed to send verification email",

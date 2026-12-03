@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../../services/api";
+import { clearSession } from "../../utils/session";
 
 import "./Settings.css";
 import { useLanguage } from "../../context/LanguageContext";
@@ -439,6 +440,7 @@ function Settings() {
             );
 
             if (response.data.success) {
+                clearSession();
                 localStorage.removeItem("token");
                 localStorage.removeItem(
                     "velora-settings"
@@ -552,7 +554,7 @@ function Settings() {
     // ==========================================
 
     const handleLogout = () => {
-        localStorage.removeItem("token");
+        clearSession();
 
         window.location.href = "/login";
     };

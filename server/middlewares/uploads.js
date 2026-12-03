@@ -1,6 +1,7 @@
 const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const uploadDir = process.env.UPLOADS_DIR || path.join(__dirname, "..", "uploads");
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -11,15 +12,12 @@ const storage = multer.diskStorage({
     },
 
     filename(req, file, cb) {
-        // Strip any directory components
-        const base = path.basename(file.originalname);
-        // Keep only the extension (lowercased)
-        const ext = path.extname(base).toLowerCase();
-        // Sanitize name without extension: replace unsafe chars
-        const nameWithoutExt = path.basename(base, path.extname(base)).replace(/[^a-zA-Z0-9-_]/g, "_") || "file";
+        // Keep only a validated extension; never expose the original filename.
+        const ext = path.extname(path.basename(file.originalname)).toLowerCase();
         // Prefix with timestamp + random suffix for uniqueness
-        const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-        cb(null, uniqueSuffix + "-" + nameWithoutExt + ext);
+        // Unguessable name: uploads are served from a public static path.
+        const unique = crypto.randomBytes(16).toString("hex");
+        cb(null, unique + ext);
     }
 });
 

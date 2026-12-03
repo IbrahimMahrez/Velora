@@ -88,6 +88,14 @@ export function isQueueable(config = {}) {
   return true;
 }
 
+export function clearOutbox() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function enqueue(config) {
   const items = peekAll();
 

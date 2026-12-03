@@ -58,6 +58,13 @@ const UserSettingsSchema = new mongoose.Schema(
             default: true,
         },
 
+        // Defaults to false: every user must explicitly agree before
+        // financial records or receipt images are sent to Gemini.
+        aiDataConsent: {
+            type: Boolean,
+            default: false,
+        },
+
         theme: {
             type: String,
             enum: ["dark", "light"],

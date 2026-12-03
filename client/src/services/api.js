@@ -54,12 +54,13 @@ const CACHEABLE_PREFIXES = [
 
 const cacheKeyOf = (config = {}) => {
   const url = String(config.url || "");
-  let params = "";
-  try {
-    params = JSON.stringify(config.params ?? null);
-  } catch {
-    params = "";
-  }
+  const params = (() => {
+    try {
+      return JSON.stringify(config.params ?? null);
+    } catch {
+      return "";
+    }
+  })();
   return `GET|${url}|${params}`;
 };
 
@@ -74,6 +75,18 @@ const isCacheable = (config = {}) => {
 
 // Global expired-session handling (backend JWT lives 1h)
 let redirectingToLogin = false;
+
+const redactErrorConfig = (error) => {
+  if (error?.config) {
+    if (error.config.headers) {
+      delete error.config.headers.Authorization;
+      delete error.config.headers.authorization;
+    }
+    delete error.config.data;
+  }
+  if (error?.request) delete error.request;
+  return error;
+};
 
 api.interceptors.response.use(
   (response) => {
@@ -131,6 +144,7 @@ api.interceptors.response.use(
       // Reads fall back to the last snapshot so pages still
       // render offline. The banner tells the user it's cached.
       if (isCacheable(error.config)) {
+        redactErrorConfig(error);
         return readSnapshot(cacheKeyOf(error.config)).then(
           (entry) => {
             if (entry && entry.data !== undefined) {
@@ -159,7 +173,10 @@ api.interceptors.response.use(
       }
     }
 
-    return Promise.reject(error);
+    // Axios errors retain the original request configuration. Callers often
+    // log errors during development, so remove bearer credentials and request
+    // bodies before exposing the error object to UI code or the console.
+    return Promise.reject(redactErrorConfig(error));
   }
 );
 

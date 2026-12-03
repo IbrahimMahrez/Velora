@@ -1,5 +1,8 @@
 const asyncHandler = require("express-async-handler");
 const axios = require("axios");
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+const UserPlan = require("../models/UserPlan");
 
 const Payment = require("../models/Payment");
 const Plan = require("../models/Plan");
@@ -10,10 +13,15 @@ const User = require("../models/User");
 // ======================================================
 
 const createPayment = asyncHandler(async (req, res) => {
-    console.log("");
-    console.log("========================================");
-    console.log("🔥 CREATE PAYMENT CONTROLLER HIT");
-    console.log("========================================");
+    // Checkout is intentionally paused until Paymob credentials, callbacks,
+    // and end-to-end payment confirmation are operational.
+    if (process.env.PAYMENTS_ENABLED !== "true") {
+        return res.status(503).json({
+            success: false,
+            code: "PAYMENTS_UNAVAILABLE",
+            message: "Paid plans are temporarily unavailable.",
+        });
+    }
 
     try {
         // ==================================================
@@ -24,9 +32,6 @@ const createPayment = asyncHandler(async (req, res) => {
 
         const userId = req.user?._id;
 
-        console.log("User ID:", userId);
-        console.log("Plan ID:", planId);
-        console.log("Billing Cycle:", billingCycle);
 
         // ==================================================
         // CHECK AUTHENTICATED USER
@@ -65,12 +70,6 @@ const createPayment = asyncHandler(async (req, res) => {
             });
         }
 
-        console.log("Plan found:", {
-            id: plan._id,
-            name: plan.name,
-            monthlyPrice: plan.monthlyPrice,
-            yearlyPrice: plan.yearlyPrice,
-        });
 
         // ==================================================
         // GET USER
@@ -84,11 +83,6 @@ const createPayment = asyncHandler(async (req, res) => {
             });
         }
 
-        console.log("User found:", {
-            id: user._id,
-            name: user.name,
-            email: user.email,
-        });
 
         // ==================================================
         // GET PRICE
@@ -99,7 +93,6 @@ const createPayment = asyncHandler(async (req, res) => {
                 ? plan.monthlyPrice
                 : plan.yearlyPrice;
 
-        console.log("Payment amount:", amount);
 
         // ==================================================
         // VALIDATE PRICE
@@ -141,10 +134,6 @@ const createPayment = asyncHandler(async (req, res) => {
             });
         }
 
-        console.log(
-            "Paymob Integration ID:",
-            process.env.PAYMOB_INTEGRATION_ID
-        );
 
         // ==================================================
         // CREATE LOCAL PAYMENT
@@ -159,10 +148,6 @@ const createPayment = asyncHandler(async (req, res) => {
             status: "pending",
         });
 
-        console.log(
-            "Local payment created:",
-            payment._id.toString()
-        );
 
         // ==================================================
         // PREPARE USER NAME
@@ -187,10 +172,6 @@ const createPayment = asyncHandler(async (req, res) => {
         const amountInPiasters =
             Math.round(amount * 100);
 
-        console.log(
-            "Amount in piastres:",
-            amountInPiasters
-        );
 
         // ==================================================
         // PAYMOB INTENTION DATA
@@ -234,22 +215,7 @@ const createPayment = asyncHandler(async (req, res) => {
                 payment._id.toString(),
         };
 
-        console.log(
-            "Sending request to Paymob..."
-        );
 
-        console.log(
-            "Paymob Request:",
-            JSON.stringify(
-                {
-                    ...intentionData,
-
-                    // Don't log sensitive information
-                },
-                null,
-                2
-            )
-        );
 
         // ==================================================
         // CREATE PAYMOB INTENTION
@@ -284,19 +250,7 @@ const createPayment = asyncHandler(async (req, res) => {
             "========================================"
         );
 
-        console.log(
-            "Status:",
-            paymobResponse.status
-        );
 
-        console.log(
-            "Response:",
-            JSON.stringify(
-                paymobResponse.data,
-                null,
-                2
-            )
-        );
 
         // ==================================================
         // CHECK CLIENT SECRET
@@ -320,9 +274,6 @@ const createPayment = asyncHandler(async (req, res) => {
             return res.status(500).json({
                 message:
                     "Paymob did not return client secret",
-
-                paymobResponse:
-                    paymobResponse.data,
             });
         }
 
@@ -365,129 +316,30 @@ const createPayment = asyncHandler(async (req, res) => {
 
             intentionId,
         });
-    } catch (error) {
-        // ==================================================
-        // ERROR LOGGING
-        // ==================================================
-
-        console.log("");
-        console.log(
-            "========================================"
-        );
-
-        console.log(
-            "❌ PAYMOB PAYMENT ERROR"
-        );
-
-        console.log(
-            "========================================"
-        );
-
-        console.log(
-            "Error message:"
-        );
-
-        console.log(
-            error.message
-        );
-
-        console.log(
-            "----------------------------------------"
-        );
-
-        console.log(
-            "HTTP status:"
-        );
-
-        console.log(
-            error.response?.status
-        );
-
-        console.log(
-            "----------------------------------------"
-        );
-
-        console.log(
-            "Paymob response:"
-        );
-
-        console.log(
-            JSON.stringify(
-                error.response?.data,
-                null,
-                2
-            )
-        );
-
-        console.log(
-            "----------------------------------------"
-        );
-
-        console.log(
-            "Paymob headers:"
-        );
-
-        console.log(
-            JSON.stringify(
-                error.response?.headers,
-                null,
-                2
-            )
-        );
-
-        console.log(
-            "========================================"
-        );
-
+    } catch {
         // ==================================================
         // TRY TO MARK PAYMENT AS FAILED
         // ==================================================
 
-        try {
-            const { planId, billingCycle } =
-                req.body;
-
-            const userId =
-                req.user?._id;
-
-            const existingPayment =
-                await Payment.findOne({
-                    user: userId,
-                    plan: planId,
-                    billingCycle,
-                    status: "pending",
-                }).sort({
-                    createdAt: -1,
-                });
-
-            if (existingPayment) {
-                existingPayment.status =
-                    "failed";
-
-                await existingPayment.save();
-
-                console.log(
-                    "Payment marked as failed:",
-                    existingPayment._id.toString()
-                );
-            }
-        } catch (saveError) {
-            console.error(
-                "Could not update payment status:",
-                saveError.message
-            );
+        const { planId, billingCycle } = req.body;
+        const existingPayment = await Payment.findOne({
+            user: req.user?._id,
+            plan: planId,
+            billingCycle,
+            status: "pending",
+        }).sort({ createdAt: -1 });
+        if (existingPayment) {
+            existingPayment.status = "failed";
+            await existingPayment.save();
         }
 
         // ==================================================
         // SEND ERROR TO FRONTEND
         // ==================================================
 
-        return res.status(500).json({
-            message: "Paymob error",
-
-            error:
-                error.response?.data ||
-                error.message,
+        return res.status(502).json({
+            success: false,
+            message: "Payment provider could not start checkout.",
         });
     }
 });
@@ -496,6 +348,133 @@ const createPayment = asyncHandler(async (req, res) => {
 // EXPORT
 // ======================================================
 
+// ======================================================
+// PAYMOB WEBHOOK (transaction processed callback)
+// POST /payments/webhook?hmac=...
+// Activates a plan ONLY after the HMAC is verified and the
+// transaction is successful and the amount matches.
+// ======================================================
+
+const HMAC_FIELDS = [
+    "amount_cents",
+    "created_at",
+    "currency",
+    "error_occured",
+    "has_parent_transaction",
+    "id",
+    "integration_id",
+    "is_3d_secure",
+    "is_auth",
+    "is_capture",
+    "is_refunded",
+    "is_standalone_payment",
+    "is_voided",
+    "order.id",
+    "owner",
+    "pending",
+    "source_data.pan",
+    "source_data.sub_type",
+    "source_data.type",
+    "success",
+];
+
+const getPath = (obj, path) =>
+    path.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
+
+const paymobWebhook = asyncHandler(async (req, res) => {
+    if (process.env.PAYMENTS_ENABLED !== "true") {
+        return res.status(503).json({ message: "Webhook not enabled" });
+    }
+
+    const secret = process.env.PAYMOB_HMAC_SECRET;
+
+    if (!secret) {
+        console.error("PAYMOB_HMAC_SECRET is not configured");
+        return res.status(503).json({ message: "Webhook not configured" });
+    }
+
+    const obj = req.body?.obj;
+    const received = String(req.query?.hmac || "");
+
+    if (!obj || !received) {
+        return res.status(400).json({ message: "Invalid payload" });
+    }
+
+    const message = HMAC_FIELDS.map((f) => {
+        const v = getPath(obj, f);
+        return v === undefined || v === null ? "" : String(v);
+    }).join("");
+
+    const expected = crypto
+        .createHmac("sha512", secret)
+        .update(message)
+        .digest("hex");
+
+    const a = Buffer.from(expected, "utf8");
+    const b = Buffer.from(received, "utf8");
+
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ message: "Invalid signature" });
+    }
+
+    // Verified from here on. Always answer 200 so Paymob stops retrying.
+    if (obj.success !== true || obj.pending === true || obj.is_refunded || obj.is_voided) {
+        return res.status(200).json({ received: true });
+    }
+
+    const reference =
+        obj.order?.merchant_order_id ||
+        obj.payment_key_claims?.extra?.special_reference ||
+        null;
+
+    if (!reference || !mongoose.isValidObjectId(String(reference).split("_")[0])) {
+        return res.status(200).json({ received: true });
+    }
+
+    const payment = await Payment.findById(String(reference).split("_")[0]);
+
+    if (!payment || payment.status === "paid") {
+        return res.status(200).json({ received: true });
+    }
+
+    // Amount must match what we asked Paymob to charge
+    if (Number(obj.amount_cents) !== Math.round(payment.amount * 100)) {
+        console.error("Paymob amount mismatch for payment", payment._id.toString());
+        return res.status(200).json({ received: true });
+    }
+
+    const plan = await Plan.findById(payment.plan);
+
+    if (!plan) {
+        return res.status(200).json({ received: true });
+    }
+
+    payment.status = "paid";
+    payment.paymobOrderId = String(obj.order?.id || "");
+    payment.paymobPaymentId = String(obj.id || "");
+    await payment.save();
+
+    await UserPlan.updateMany(
+        { user: payment.user, status: "active" },
+        { status: "expired" }
+    );
+
+    const endDate = new Date();
+    endDate.setDate(
+        endDate.getDate() + (payment.billingCycle === "yearly" ? 365 : 30)
+    );
+
+    await UserPlan.create({
+        user: payment.user,
+        plan: plan._id,
+        startDate: new Date(),
+        endDate,
+    });
+
+    return res.status(200).json({ received: true });
+});
+
 module.exports = {
     createPayment,
+    paymobWebhook,
 };

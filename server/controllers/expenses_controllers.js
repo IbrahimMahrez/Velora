@@ -65,7 +65,7 @@ const checkBudgetAndNotify = async (userId, category) => {
       });
     }
   } catch (err) {
-    console.error("Budget check hook failed:", err.message);
+  console.error("Budget check hook failed.");
   }
 };
 

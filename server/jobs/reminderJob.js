@@ -125,7 +125,6 @@ const checkBills = async () => {
             emailEnabledKey: "billReminders",
         });
 
-        console.log(`Bill reminder created: ${bill.title}`);
     }
 };
 
@@ -173,9 +172,6 @@ const checkSubscriptions = async () => {
             emailEnabledKey: "subscriptionReminders",
         });
 
-        console.log(
-            `Subscription reminder created: ${subscription.name}`
-        );
     }
 };
 
@@ -227,9 +223,6 @@ const checkInstallments = async () => {
             emailEnabledKey: "installmentReminders",
         });
 
-        console.log(
-            `Installment reminder created: ${installment.productName}`
-        );
     }
 };
 
@@ -279,9 +272,6 @@ const checkGoals = async () => {
             emailEnabledKey: "goalReminders",
         });
 
-        console.log(
-            `Goal reminder created: ${goal.title}`
-        );
     }
 };
 

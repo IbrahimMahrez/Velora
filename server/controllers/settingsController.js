@@ -105,7 +105,7 @@ const changePassword = asyncHandler(async (req, res) => {
 
     const { currentPassword, newPassword } = req.body;
 
-    const user = await User.findById(req.user._id);
+    const user = await User.findById(req.user._id).select("+tokenVersion");
 
     if (!user) {
         return res.status(404).json({
@@ -134,6 +134,7 @@ const changePassword = asyncHandler(async (req, res) => {
         newPassword,
         salt
     );
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
 
     await user.save();
 
@@ -161,6 +162,11 @@ const deleteAccount = asyncHandler(async (req, res) => {
     const Notification = require("../models/Notification");
     const Payment = require("../models/Payment");
     const UserPlan = require("../models/UserPlan");
+    const Budget = require("../models/Budget");
+    const Family = require("../models/Family");
+    const PushSubscription = require("../models/PushSubscription");
+    const NotificationSettings = require("../models/NotificationSettings");
+    const VerificationCode = require("../models/VerificationCode");
 
     // Make sure user exists
     const user = await User.findById(userId);
@@ -171,6 +177,8 @@ const deleteAccount = asyncHandler(async (req, res) => {
             message: "User not found",
         });
     }
+
+    const billsForCleanup = await Bill.find({ user: userId }).select("billImage");
 
     // Delete all user-related data
     await Promise.all([
@@ -183,7 +191,32 @@ const deleteAccount = asyncHandler(async (req, res) => {
         Payment.deleteMany({ user: userId }),
         UserPlan.deleteMany({ user: userId }),
         UserSettings.deleteOne({ userId: userId }),
+        Budget.deleteMany({ user: userId }),
+        PushSubscription.deleteMany({ user: userId }),
+        NotificationSettings.deleteMany({ user: userId }),
+        VerificationCode.deleteMany({ user: userId }),
+        // Owned families are removed; membership elsewhere is dropped
+        Family.deleteMany({ owner: userId }),
+        Family.updateMany({ members: userId }, { $pull: { members: userId } }),
     ]);
+
+    // Remove uploaded files (avatar + bill images)
+    try {
+        const fs = require("fs");
+        const path = require("path");
+        const uploadsRoot = path.resolve(
+            process.env.UPLOADS_DIR || path.join(__dirname, "..", "uploads")
+        );
+        const toDelete = [];
+        if (user.avatar) toDelete.push(user.avatar);
+        billsForCleanup.forEach((b) => b.billImage && toDelete.push(b.billImage));
+        for (const rel of toDelete) {
+            const file = path.resolve(uploadsRoot, path.basename(String(rel)));
+            if (file.startsWith(uploadsRoot)) fs.promises.unlink(file).catch(() => {});
+        }
+    } catch (e) {
+        console.error("Upload cleanup failed.");
+    }
 
     // Finally delete the user
     await User.deleteOne({ _id: userId });

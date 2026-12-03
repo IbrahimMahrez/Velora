@@ -26,6 +26,8 @@ export default function AIScreen() {
   const [messages, setMessages] = useState([]);
   const [query, setQuery] = useState("");
   const [asking, setAsking] = useState(false);
+  const [aiConsent, setAiConsent] = useState(null);
+  const [consentSaving, setConsentSaving] = useState(false);
   const scrollRef = useRef(null);
 
   const fetchInsights = useCallback(async () => {
@@ -45,8 +47,38 @@ export default function AIScreen() {
   }, []);
 
   useEffect(() => {
-    fetchInsights();
+    let active = true;
+    api.get("/ai/consent").then(({ data }) => {
+      if (!active) return;
+      const enabled = data?.aiDataConsent === true;
+      setAiConsent(enabled);
+      if (enabled) fetchInsights();
+      else setLoading(false);
+    }).catch(() => {
+      if (active) {
+        setAiConsent(false);
+        setLoading(false);
+      }
+    });
+    return () => { active = false; };
   }, [fetchInsights]);
+
+  const setConsent = async (enabled) => {
+    setConsentSaving(true);
+    try {
+      await api.put("/ai/consent", { enabled });
+      setAiConsent(enabled);
+      if (enabled) fetchInsights();
+      else {
+        setInsights(null);
+        setMessages([]);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not update your AI data sharing choice.");
+    } finally {
+      setConsentSaving(false);
+    }
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -88,6 +120,23 @@ export default function AIScreen() {
     );
   }
 
+  if (aiConsent !== true) {
+    return (
+      <SafeAreaView style={styles.page}>
+        <View style={styles.loadingWrap}>
+          <Text style={styles.pageTitle}>AI data sharing</Text>
+          <Text style={styles.subtitle}>
+            Velora sends your financial records, your questions, and receipt images you choose to scan to Google Gemini for AI features. These features stay off until you agree. You can turn sharing off at any time.
+          </Text>
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          <TouchableOpacity disabled={consentSaving} style={styles.consentBtn} onPress={() => setConsent(true)}>
+            <Text style={styles.consentBtnText}>{consentSaving ? "SAVING..." : "AGREE AND ENABLE AI"}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   const spending = insights?.spending || null;
   const advice = insights?.advice || null;
   const subscriptions = insights?.subscriptions || null;
@@ -108,6 +157,9 @@ export default function AIScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#a78bfa" />}
         >
           <Text style={styles.eyebrow}>VELORA AI</Text>
+          <TouchableOpacity disabled={consentSaving} onPress={() => setConsent(false)}>
+            <Text style={styles.retryText}>TURN OFF AI DATA SHARING</Text>
+          </TouchableOpacity>
           <Text style={styles.pageTitle}>Your Financial{"\n"}Intelligence</Text>
           <Text style={styles.subtitle}>
             Ask anything about your money — powered by Gemini.
@@ -268,6 +320,8 @@ const styles = StyleSheet.create({
   errorText: { color: "#fca5a5", fontSize: 11, fontFamily: "Sora_400Regular" },
   retryBtn: { backgroundColor: "rgba(248,113,113,0.15)", borderRadius: 999, paddingVertical: 8, alignSelf: "flex-start", paddingHorizontal: 16 },
   retryText: { color: "#fca5a5", fontSize: 9, fontFamily: "JetBrainsMono_400Regular", letterSpacing: 1.2 },
+  consentBtn: { backgroundColor: "#7d5cff", borderRadius: 999, paddingVertical: 12, alignSelf: "center", paddingHorizontal: 20, marginTop: 12 },
+  consentBtnText: { color: "#fff", fontSize: 11, fontFamily: "JetBrainsMono_400Regular", letterSpacing: 0.8 },
 
   overviewCard: {
     backgroundColor: "rgba(12,12,12,0.72)",

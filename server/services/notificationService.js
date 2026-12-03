@@ -83,7 +83,6 @@ const createNotification = async ({
                 `
             );
 
-            console.log(`✅ Notification email sent to ${user.email}`);
         } catch (emailError) {
             console.error(
                 "❌ Notification email failed:",

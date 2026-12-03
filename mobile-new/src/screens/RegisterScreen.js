@@ -57,6 +57,8 @@ export default function RegisterScreen({ onGoToLogin }) {
         }
       } else if (data.token && data.user) {
         login(data.user, data.token);
+      } else if (data.message) {
+        setError(data.message);
       }
     } catch (err) {
       setError(

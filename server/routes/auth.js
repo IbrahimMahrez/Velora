@@ -12,7 +12,7 @@ const { verifytoken } = require('../middlewares/verifyToken');
 
 router.post('/register', registerUser);
 router.post('/login', loginUser);
-router.get('/logout', logoutUser);
+router.post('/logout', verifytoken, logoutUser);
 router.get("/forgetpassword", getForgetPasswordview);
 
 router.post("/forgetpassword", sendForgetpassLink);

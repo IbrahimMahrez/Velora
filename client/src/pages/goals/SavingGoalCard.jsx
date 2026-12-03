@@ -111,9 +111,6 @@ const SavingGoals = () => {
           : []
       );
     } catch (err) {
-      console.log("STATUS:", err.response?.status);
-      console.log("DATA:", err.response?.data);
-
       setError(
         err.response?.data?.message ||
           err.message ||

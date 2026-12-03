@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import api, { SERVER_URL } from "../../services/api";
+import api from "../../services/api";
+import PrivateImage from "../../components/PrivateImage";
 import { motion, AnimatePresence } from "motion/react";
 import {
   UserRound,
@@ -213,23 +214,6 @@ const Profile = () => {
 
   const profileImage =
     profileUser?.avatar || null;
-
-  // =====================================================
-  // AVATAR URL
-  // =====================================================
-
-  const getAvatarUrl = () => {
-    if (!profileImage) return null;
-
-    if (
-      profileImage.startsWith("http://") ||
-      profileImage.startsWith("https://")
-    ) {
-      return profileImage;
-    }
-
-    return `${SERVER_URL}${profileImage}`;
-  };
 
   // =====================================================
   // MEMBERSHIP
@@ -907,9 +891,9 @@ const Profile = () => {
             {/* Avatar */}
 
             <div className="profile-large-avatar">
-              {getAvatarUrl() ? (
-                <img
-                  src={getAvatarUrl()}
+              {profileImage ? (
+                <PrivateImage
+                  path={profileImage}
                   alt={userName}
                 />
               ) : (
