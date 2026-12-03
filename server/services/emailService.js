@@ -30,7 +30,7 @@ if (emailProvider === "smtp") {
 
   transporter.verify((error) => {
     if (error) {
-      console.error("SMTP connection failed:", error.message);
+      console.error("SMTP connection failed.");
     } else {
       console.log("SMTP server is ready");
     }

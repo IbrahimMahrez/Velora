@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const crypto = require("crypto");
 
 const FamilySchema = new mongoose.Schema(
   {
@@ -41,8 +42,8 @@ const FamilySchema = new mongoose.Schema(
 function generateInviteCode() {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   let code = "";
-  for (let i = 0; i < 6; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 12; i++) {
+    code += chars[crypto.randomInt(chars.length)];
   }
   return code;
 }

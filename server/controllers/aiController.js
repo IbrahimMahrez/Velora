@@ -802,11 +802,6 @@ Return ONLY a JSON object in this exact structure:
                 error?.message
             );
 
-            console.error(
-                "AI RESPONSE:",
-                aiResponse?.text
-            );
-
             return res.status(502).json({
                 success: false,
                 message:

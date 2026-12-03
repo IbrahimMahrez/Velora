@@ -11,14 +11,10 @@ const {
 // Create Bill
 
 const createBill = asyncHandler(async (req, res) => {
-    console.log("BODY:", req.body);
-    console.log("FILE:", req.file);
 
     const { error } = validateBills(req.body);
 
     if (error) {
-        console.log("VALIDATION ERROR:", error.details[0].message);
-
         return res.status(400).json({
             message: error.details[0].message,
         });
@@ -40,7 +36,7 @@ const createBill = asyncHandler(async (req, res) => {
 
         notes: req.body.notes || "",
 
-        billImage: req.file ? req.file.path : null,
+        billImage: req.file ? `/uploads/${req.file.filename}` : null,
 
         user: req.user._id,
     });
@@ -55,27 +51,8 @@ const createBill = asyncHandler(async (req, res) => {
 
 
 const getBillsAll = asyncHandler(async (req, res) => {
-  console.log("🔥 GET BILLS CONTROLLER REACHED");
-
-  try {
-    console.log("USER:", req.user);
-
-    const bills = await Bill.find({
-      user: req.user._id,
-    });
-
-    console.log("🔥 BILLS:", bills);
-
-    res.status(200).json({
-      total: bills.length,
-      bills,
-    });
-  } catch (error) {
-    console.error("🔥 GET BILLS ERROR:", error);
-    res.status(500).json({
-      message: error.message,
-    });
-  }
+  const bills = await Bill.find({ user: req.user._id });
+  res.status(200).json({ total: bills.length, bills });
 });
 // Get Bill By ID
 
@@ -113,7 +90,7 @@ const updateBill = asyncHandler(async (req, res) => {
         },
         {
             ...req.body,
-            ...(req.file && { billImage: req.file.path }),
+            ...(req.file && { billImage: `/uploads/${req.file.filename}` }),
         },
        {
     returnDocument: "after",

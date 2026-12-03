@@ -135,6 +135,23 @@ export async function readSnapshot(key) {
   }
 }
 
+export async function clearSnapshots() {
+  try {
+    await withStore("readwrite", (store, done, fail) => {
+      const req = store.clear();
+      req.onsuccess = () => done();
+      req.onerror = () => fail(req.error);
+    });
+  } catch {
+    // best-effort
+  }
+  try {
+    localStorage.removeItem(TS_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function lastSyncAt() {
   try {
     const raw = localStorage.getItem(TS_KEY);

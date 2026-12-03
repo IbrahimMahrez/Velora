@@ -50,7 +50,6 @@ function Register() {
         }
       );
 
-      console.log("REGISTER RESPONSE:", response.data);
 
       const data = response.data || {};
 
@@ -86,8 +85,6 @@ function Register() {
 
       navigate("/login");
     } catch (err) {
-      console.log("REGISTER STATUS:", err.response?.status);
-      console.log("REGISTER DATA:", err.response?.data);
 
       setError(
         err.response?.data?.message ||

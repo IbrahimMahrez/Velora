@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clearSession } from "../../utils/session";
 import api from "../../services/api";
 import {
       XCircle,
@@ -169,6 +170,7 @@ const AdminUsers = () => {
   };
 
   const handleLogout = () => {
+    clearSession();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     window.location.href = "/login";

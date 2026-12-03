@@ -43,7 +43,6 @@ function Login() {
         }
       );
 
-      console.log("LOGIN RESPONSE:", response.data);
 
       const { token, user } = response.data;
 
@@ -67,8 +66,6 @@ function Login() {
         navigate("/dashboard");
       }
     } catch (err) {
-      console.log("LOGIN STATUS:", err.response?.status);
-      console.log("LOGIN DATA:", err.response?.data);
 
       const data = err.response?.data || {};
 

@@ -15,7 +15,6 @@ const getDashboard = asyncHandler(async (req, res) => {
     req.user._id.toString()
   );
 
-  console.log("USER ID:", userId);
 
   const [
     totalExpenses,

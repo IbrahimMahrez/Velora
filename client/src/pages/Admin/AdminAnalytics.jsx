@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { clearSession } from "../../utils/session";
 import {
   Wallet,
   LayoutDashboard,
@@ -74,6 +75,7 @@ const AdminAnalytics = () => {
   };
 
   const handleLogout = () => {
+    clearSession();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
 

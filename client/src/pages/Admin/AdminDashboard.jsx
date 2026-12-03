@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clearSession } from "../../utils/session";
 import api from "../../services/api";
 import {
   Users,
@@ -57,8 +58,6 @@ const AdminDashboard = () => {
           Authorization: `Bearer ${token}`,
         },
       });
-
-      console.log("Admin Dashboard Response:", response.data);
 
       if (response.data?.success) {
         setDashboard(response.data);
@@ -255,6 +254,7 @@ const AdminDashboard = () => {
   };
 
   const handleLogout = () => {
+    clearSession();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
 

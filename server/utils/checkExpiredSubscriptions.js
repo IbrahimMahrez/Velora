@@ -19,7 +19,7 @@ const checkExpiredSubscriptions = async () => {
 
     } catch (error) {
 
-        console.log(error);
+        console.error("Failed to update expired subscriptions.");
 
     }
 };

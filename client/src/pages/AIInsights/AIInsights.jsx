@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../services/api";
 import { Link } from "react-router-dom";
 
@@ -38,6 +38,9 @@ function AIInsights() {
     const [insights, setInsights] = useState(null);
     const [insightsLoading, setInsightsLoading] = useState(true);
     const [insightsError, setInsightsError] = useState("");
+    const [aiConsent, setAiConsent] = useState(null);
+    const aiConsentRef = useRef(false);
+    const [consentSaving, setConsentSaving] = useState(false);
 
     const [message, setMessage] = useState("");
     const [sending, setSending] = useState(false);
@@ -57,7 +60,7 @@ function AIInsights() {
        Fetch AI Insights
     ========================= */
 
-    const fetchInsights = async () => {
+    const fetchInsights = useCallback(async () => {
         try {
             setInsightsLoading(true);
             setInsightsError("");
@@ -68,9 +71,8 @@ function AIInsights() {
                 },
             });
 
-            console.log("INSIGHTS:", response.data);
-
             if (response.data?.success) {
+                if (!aiConsentRef.current) return;
                 setInsights(response.data);
             } else {
                 throw new Error("Failed to generate financial insights.");
@@ -80,24 +82,60 @@ function AIInsights() {
 
             // Prevent a second failed request from
             // removing successfully loaded data.
-            if (!insights) {
-                setInsightsError(
-                    error.response?.data?.message ||
-                        "Failed to generate financial insights."
-                );
-            }
+            setInsightsError(
+                error.response?.data?.message ||
+                    "Failed to generate financial insights."
+            );
         } finally {
             setInsightsLoading(false);
         }
-    };
+    }, [token]);
 
     useEffect(() => {
-        if (hasFetchedInsights.current) return;
+        let active = true;
+        api.get("/ai/consent", {
+            headers: { Authorization: `Bearer ${token}` },
+        }).then(({ data }) => {
+            if (!active) return;
+            const enabled = data?.aiDataConsent === true;
+            aiConsentRef.current = enabled;
+            setAiConsent(enabled);
+            if (enabled && !hasFetchedInsights.current) {
+                hasFetchedInsights.current = true;
+                fetchInsights();
+            } else {
+                setInsightsLoading(false);
+            }
+        }).catch(() => {
+            if (active) {
+                setAiConsent(false);
+                setInsightsLoading(false);
+            }
+        });
+        return () => { active = false; };
+    }, [fetchInsights, token]);
 
-        hasFetchedInsights.current = true;
-
-        fetchInsights();
-    }, []);
+    const updateAIConsent = async (enabled) => {
+        setConsentSaving(true);
+        try {
+            await api.put("/ai/consent", { enabled }, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            aiConsentRef.current = enabled;
+            setAiConsent(enabled);
+            if (enabled) {
+                hasFetchedInsights.current = true;
+                fetchInsights();
+            } else {
+                setInsights(null);
+                setMessages([{ role: "assistant", content: t("ai.greeting") }]);
+            }
+        } catch {
+            setInsightsError(t("ai.consentSaveError"));
+        } finally {
+            setConsentSaving(false);
+        }
+    };
 
     /* =========================
        Send Message
@@ -186,6 +224,22 @@ function AIInsights() {
                     <p>
                         {t("ai.analyzingHint")}
                     </p>
+                </div>
+            </div>
+        );
+    }
+
+    if (aiConsent !== true) {
+        return (
+            <div className="ai-insights-page">
+                <div className="ai-loading-box">
+                    <h2>{t("ai.consentTitle")}</h2>
+                    <p>{t("ai.consentDescription")}</p>
+                    <p>{t("ai.consentDetail")}</p>
+                    {insightsError && <p role="alert">{insightsError}</p>}
+                    <button type="button" disabled={consentSaving} onClick={() => updateAIConsent(true)}>
+                        {consentSaving ? t("ai.consentSaving") : t("ai.consentEnable")}
+                    </button>
                 </div>
             </div>
         );
@@ -346,6 +400,12 @@ function AIInsights() {
 
     return (
         <div className="ai-insights-page">
+            <div className="ai-consent-status">
+                <span>{t("ai.consentEnabledNotice")}</span>
+                <button type="button" disabled={consentSaving} onClick={() => updateAIConsent(false)}>
+                    {t("ai.consentDisable")}
+                </button>
+            </div>
 
             {/* =========================
                 Back Button

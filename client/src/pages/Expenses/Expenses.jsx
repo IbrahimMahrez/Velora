@@ -147,8 +147,6 @@ function Expenses() {
 
       setExpenses(response.data?.expenses || []);
     } catch (err) {
-      console.log("EXPENSES ERROR:", err.response?.data);
-
       const message =
         err.response?.data?.message ||
         err.response?.data?.error ||
@@ -299,8 +297,6 @@ function Expenses() {
           config
         );
 
-        console.log("UPDATE SUCCESS:", response.data);
-
         const updatedExpense =
           response.data?.expense || response.data;
 
@@ -343,8 +339,6 @@ function Expenses() {
           payload,
           config
         );
-
-        console.log("CREATE SUCCESS:", response.data);
 
         const newExpense =
           response.data?.expense || response.data;

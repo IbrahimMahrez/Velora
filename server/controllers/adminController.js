@@ -228,17 +228,20 @@ const getAllUsers = asyncHandler(async (req, res) => {
     isAdmin: false,
   };
 
-  if (search.trim()) {
+  const searchTerm = typeof search === "string" ? search.trim().slice(0, 100) : "";
+  if (searchTerm) {
+    const regexSpecial = ".*+?^$()[]{}|" + String.fromCharCode(92);
+    const safeSearch = [...searchTerm].map((char) => regexSpecial.includes(char) ? String.fromCharCode(92) + char : char).join("");
     query.$or = [
       {
         name: {
-          $regex: search.trim(),
+          $regex: safeSearch,
           $options: "i",
         },
       },
       {
         email: {
-          $regex: search.trim(),
+          $regex: safeSearch,
           $options: "i",
         },
       },
@@ -804,7 +807,7 @@ const broadcastNotification = asyncHandler(async (req, res) => {
       }
     }
   } catch (err) {
-    console.error("Broadcast push failed:", err.message || err);
+    console.error("Broadcast push failed.");
   }
 
   res.status(200).json({

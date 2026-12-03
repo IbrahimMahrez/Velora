@@ -10,7 +10,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import LanguageToggle from "../LanguageToggle/LanguageToggle";
-import { SERVER_URL } from "../../services/api";
+import PrivateImage from "../PrivateImage";
 import logo from "../../assets/logo.png";
 
 function Navbar() {
@@ -25,21 +25,7 @@ function Navbar() {
     user?.email?.split("@")[0] ||
     "User";
 
-  // Convert relative avatar path to backend URL
-  const getAvatarUrl = (avatar) => {
-    if (!avatar) return null;
-
-    if (
-      avatar.startsWith("http://") ||
-      avatar.startsWith("https://")
-    ) {
-      return avatar;
-    }
-
-    return `${SERVER_URL}${avatar}`;
-  };
-
-  const profileImage = getAvatarUrl(user?.avatar);
+  const profileImage = user?.avatar;
 
   const handleLogout = () => {
     logout();
@@ -132,13 +118,10 @@ function Navbar() {
               <div className="w-9 h-9 rounded-full overflow-hidden bg-purple-600/30 border border-white/20 flex items-center justify-center text-white font-semibold text-sm">
 
                 {profileImage ? (
-                  <img
-                    src={profileImage}
+                  <PrivateImage
+                    path={profileImage}
                     alt={userName}
                     className="w-full h-full object-cover"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
                   />
                 ) : (
                   userName.charAt(0).toUpperCase()

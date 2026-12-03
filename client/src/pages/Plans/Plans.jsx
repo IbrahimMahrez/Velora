@@ -228,7 +228,10 @@ const Plans = () => {
       return;
     }
 
-    setSelectedPlan(plan);
+    setMessage({
+      type: "error",
+      text: t("plans.paymentUnavailable"),
+    });
   };
 
   // ======================================================
@@ -287,10 +290,6 @@ const Plans = () => {
         }
       );
 
-      console.log(
-        "Payment Response:",
-        response.data
-      );
 
       // ------------------------------------------
       // CLIENT SECRET
@@ -327,10 +326,6 @@ const Plans = () => {
         `?publicKey=${encodeURIComponent(publicKey)}` +
         `&clientSecret=${encodeURIComponent(clientSecret)}`;
 
-      console.log(
-        "Paymob Checkout:",
-        checkoutUrl
-      );
 
       // ------------------------------------------
       // REDIRECT
@@ -653,7 +648,7 @@ const Plans = () => {
                   onClick={() =>
                     handleSubscribe(plan)
                   }
-                  disabled={paymentLoading}
+                  disabled={paymentLoading || !free}
                   className={`plan-btn ${
                     free
                       ? "free"
@@ -672,6 +667,11 @@ const Plans = () => {
                 {free && (
                   <div className="plan-current">
                     {t("plans.noCard")}
+                  </div>
+                )}
+                {!free && (
+                  <div className="plan-current">
+                    {t("plans.paymentUnavailable")}
                   </div>
                 )}
               </motion.div>
@@ -742,7 +742,7 @@ const Plans = () => {
                   </h2>
 
                   <p>
-                    {t("plans.paymobRedirect")}
+                {t("plans.paymentUnavailable")}
                   </p>
                 </div>
 

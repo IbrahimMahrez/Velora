@@ -8,7 +8,13 @@
 
 function escapeCell(value) {
   if (value === null || value === undefined) return "";
-  const str = String(value);
+  let str = String(value);
+  // Spreadsheet applications execute cells beginning with formula markers.
+  // Keep native numbers numeric while neutralizing untrusted text values.
+  const firstCharacter = str.replace(/^\uFEFF+/, "").trimStart()[0];
+  if (typeof value === "string" && ["=", "+", "@", "-"].includes(firstCharacter)) {
+    str = `'${str}`;
+  }
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -18,8 +24,8 @@ function escapeCell(value) {
 export function toCsv(rows) {
   if (!Array.isArray(rows) || rows.length === 0) return "\uFEFF";
 
-  let header = [];
-  let dataRows = [];
+  let header;
+  let dataRows;
 
   if (Array.isArray(rows[0])) {
     header = rows[0];

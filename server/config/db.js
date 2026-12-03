@@ -16,7 +16,7 @@ const connectDB = async function () {
   });
 
   mongoose.connection.on('error', (err) => {
-    console.error('MongoDB connection error:', err.message);
+    console.error('MongoDB connection error:', err.name || 'unknown error');
   });
 
   mongoose.connection.on('disconnected', () => {
